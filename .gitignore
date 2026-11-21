@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Environment — contains your secret token, never commit this
+.env
+
+# Runtime data — regenerated on startup
+data/bump_state.json
+data/settings.json
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db

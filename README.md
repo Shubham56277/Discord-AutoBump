@@ -1,82 +1,101 @@
+# Discord AutoBump
 
-# Discord Auto Bump Selfbot
+Multi-bot Discord auto-bump manager with a live web dashboard.
 
-A selfbot that automatically sends the `/bump` command on Disboard in multiple Discord channels at regular intervals.
-
----
-
-## WARNING
-
-Selfbots are against Discord's Terms of Service.  
-Use this code strictly for educational purposes.  
-The author is not liable for any accounts that get moderated or banned by Discord due to the use of this selfbot.
+Automatically bumps 10 bump-listing services sequentially, records timestamps so it never double-bumps on restart, and exposes a web UI for monitoring and configuration.
 
 ---
 
 ## Features
 
-- Supports automatic bumping in multiple Discord channels.
-- Sends bump commands every 30 minutes.
-- Logs bump activity with timestamps and channel IDs in the terminal.
+- **10 bump bots** supported out of the box (DISBOARD, Discadia, Discodus, DS.ME, Carl-bot, D-ify.net, DH Bump, DLS, greed, Server Monitoring)
+- **Restart-safe** — timestamps are persisted to disk; bots still on cooldown are skipped
+- **Smart sleep** — wakes exactly when the next service is due, not on a fixed 2-hour clock
+- **Web dashboard** — live monitoring with auto-refresh, countdown timers, bump counts
+- **Admin panel** — update token, channel, timing, password, and add/remove extra bots — all without touching files
+- **`!bumpstatus`** — type in the bump channel for an ANSI colour dashboard
+- **Wispbyte-compatible** — respects `$PORT`, no native addons
 
 ---
 
 ## Setup
 
-1. Clone or download this repository.
+### 1. Clone and install
 
-2. Install dependencies:
-   ```
-   npm install
-   ```
+```bash
+git clone https://github.com/Shubham56277/Discord-AutoBump.git
+cd Discord-AutoBump
+npm install
+```
 
-3. Configure your bot credentials and channels:
+### 2. Configure
 
-   The configuration is stored in `config.js`.  
-   **Important:** For security, do not commit your token or channel IDs publicly.
+```bash
+cp .env.example .env
+```
 
-   Example `config.js`:
-   ```js
-   const config = {
-       TOKEN: 'your-discord-user-token-here',
-       BUMP_CHANNELS: ['channelID1', 'channelID2']
-   }
+Edit `.env`:
 
-   module.exports = config
-   ```
+```env
+USER_TOKEN=your_discord_user_token
+BUMP_CHANNEL_ID=your_channel_id
+ADMIN_PASSWORD=changeme
+```
 
-4. Run the bot:
-   ```
-   node index.js
-   ```
+> **How to get your user token:** Discord → Settings → Advanced → enable Developer Mode, then open DevTools (F12) → Network tab → send any message → find a request → copy the `Authorization` header value.
 
----
+> **How to get channel ID:** Right-click the bump channel → Copy Channel ID.
 
-## How It Works
+### 3. Run
 
-- The bot logs in using your Discord user token.
-- It fetches all channels listed in `BUMP_CHANNELS`.
-- Every 30 minutes, it sends the `/bump` slash command in each channel.
-- Logs are printed to the terminal showing bump start and completion times, and counts per channel.
+```bash
+npm start
+```
 
----
-
-## Important Notes
-
-- **User Token:** This bot uses your Discord user token (selfbot). Keep it private and secure.
-- **Multiple Channels:** Add as many channel IDs as you want in the `BUMP_CHANNELS` array.
-- **Rate Limits:** Be aware of Discord's rate limits and terms of service to avoid account issues.
-- **Logging:** The bot logs bump activity with timestamps for monitoring.
+Open **http://localhost:3000** for the dashboard.  
+Open **http://localhost:3000/admin** for the admin panel.
 
 ---
 
-## Contact
+## Adding more bump bots
 
-- Discord: @shivvbrom | 531444263884554241  
-- GitHub: https://github.com/Shivamx-Dev
+1. Go to `/admin` → log in
+2. Scroll to **Manage Bump Bots**
+3. Paste the bot's Discord user ID → click **Add**
+
+The bot's name is resolved automatically. No restart needed.
 
 ---
 
-## License
+## Hosting on Wispbyte
 
-This project is licensed under the MIT License. See the [LICENSE](./LICENSE) file for details.
+1. Upload the project (without `node_modules` and `.env`)
+2. Set start command: `node index.js`
+3. Set environment variables: `USER_TOKEN`, `BUMP_CHANNEL_ID`, `ADMIN_PASSWORD`
+4. Wispbyte injects `$PORT` automatically — the dashboard binds to it
+
+---
+
+## Project structure
+
+```
+├── index.js              Entry point — Discord client + bump loop
+├── config.js             Static service registry (10 built-in bots)
+├── dashboard/
+│   └── server.js         Express web dashboard + admin panel
+├── src/
+│   ├── bumpManager.js    Cooldown tracking and timestamp recording
+│   ├── responseDetector.js  Parses bump-bot replies
+│   ├── settings.js       Runtime-writable settings store
+│   ├── statusDisplay.js  ANSI !bumpstatus message builder
+│   └── storage.js        JSON persistence layer
+├── data/                 Created at runtime (bump_state.json, settings.json)
+├── .env.example          Template — copy to .env
+└── package.json
+```
+
+---
+
+## Default admin password
+
+`admin123` — change it immediately in the admin panel.
