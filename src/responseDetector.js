@@ -1,17 +1,15 @@
 'use strict';
 
 /**
- * responseDetector.js — classifies a bump-bot's reply message.
- *
- * Returns:
- *   { service, result: 'success'|'cooldown'|'unknown', remainingMs: number|null }
- *   or null if the message is not from any registered service.
+ * responseDetector.js
+ * Rebuilds the bot map on every call so extras added via dashboard are always included.
  */
 
-const { SERVICES } = require('../config');
+const { getAllServices } = require('../config');
 
-// Build botId → service map once at startup
-const BOT_MAP = new Map(SERVICES.map(s => [s.botId, s]));
+function getBotMap() {
+  return new Map(getAllServices().map(s => [s.botId, s]));
+}
 
 function extractText(message) {
   const parts = [];
@@ -27,9 +25,9 @@ function extractText(message) {
 
 function parseCooldownMs(text) {
   let ms = 0, found = false;
-  const h = text.match(/(\d+)\s*h(?:ours?)?/);  if (h) { ms += +h[1] * 3_600_000; found = true; }
-  const m = text.match(/(\d+)\s*m(?:in(?:utes?)?)?/); if (m) { ms += +m[1] * 60_000; found = true; }
-  const s = text.match(/(\d+)\s*s(?:ec(?:onds?)?)?/); if (s) { ms += +s[1] * 1_000;  found = true; }
+  const h = text.match(/(\d+)\s*h(?:ours?)?/);             if (h) { ms += +h[1] * 3_600_000; found = true; }
+  const m = text.match(/(\d+)\s*m(?:in(?:utes?)?)?/);      if (m) { ms += +m[1] * 60_000;    found = true; }
+  const s = text.match(/(\d+)\s*s(?:ec(?:onds?)?)?/);      if (s) { ms += +s[1] * 1_000;     found = true; }
   return found ? ms : null;
 }
 
@@ -38,7 +36,7 @@ function matches(text, patterns) {
 }
 
 function detect(message) {
-  const service = BOT_MAP.get(message.author?.id);
+  const service = getBotMap().get(message.author?.id);
   if (!service) return null;
   const text = extractText(message);
   if (matches(text, service.successPatterns))  return { service, result: 'success',  remainingMs: null };

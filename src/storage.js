@@ -1,45 +1,36 @@
 'use strict';
 
 /**
- * storage.js — JSON persistence for per-service bump state.
+ * storage.js
  *
- * Shape of bump_state.json:
+ * Persists bump state inside data/settings.json under the key "BUMP_STATE"
+ * so it survives restarts on ephemeral hosts (Wispbyte free tier).
+ *
+ * Shape stored:
  * {
- *   "<serviceId>": {
- *     "lastBumpAt":  <ISO string | null>,
- *     "nextBumpAt":  <ISO string | null>,
- *     "totalBumps":  <number>,
- *     "lastResult":  "success" | "cooldown" | "skipped" | null
+ *   BUMP_STATE: {
+ *     "<serviceId>": {
+ *       lastBumpAt:  <ISO string | null>,
+ *       nextBumpAt:  <ISO string | null>,
+ *       totalBumps:  <number>,
+ *       lastResult:  "success" | "cooldown" | "skipped" | null
+ *     }
  *   }
  * }
  */
 
-const fs   = require('fs');
-const path = require('path');
-const { DATA_FILE } = require('../config');
+const settings = require('./settings');
 
-function ensureDir() {
-  const dir = path.dirname(DATA_FILE);
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-}
+const DEFAULTS = { lastBumpAt: null, nextBumpAt: null, totalBumps: 0, lastResult: null };
 
 function readAll() {
-  ensureDir();
-  if (!fs.existsSync(DATA_FILE)) return {};
-  try {
-    return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-  } catch {
-    console.warn('[Storage] Could not parse bump_state.json — starting fresh.');
-    return {};
-  }
+  const s = settings.load();
+  return (s.BUMP_STATE && typeof s.BUMP_STATE === 'object') ? s.BUMP_STATE : {};
 }
 
 function writeAll(data) {
-  ensureDir();
-  fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2), 'utf8');
+  settings.save({ BUMP_STATE: data });
 }
-
-const DEFAULTS = { lastBumpAt: null, nextBumpAt: null, totalBumps: 0, lastResult: null };
 
 function loadService(id) {
   return Object.assign({}, DEFAULTS, readAll()[id] || {});
