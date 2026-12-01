@@ -102,7 +102,13 @@ app.post('/api/bots', auth, async (req, res) => {
     const botId = text(req.body.botId, 20);
     if (!snowflake(botId)) throw new Error('Bot ID must be a 17–20 digit Discord snowflake.');
     let resolved = null;
-    if (!text(req.body.name, 60) && resolveBotFn) resolved = await resolveBotFn(botId);
+    if (!text(req.body.name, 60) && resolveBotFn) {
+      try {
+        resolved = await resolveBotFn(botId);
+      } catch (error) {
+        console.warn(`[Dashboard] Could not resolve name for bot ${botId}: ${error.message}`);
+      }
+    }
     const data = validateService({
       ...req.body,
       botId,
