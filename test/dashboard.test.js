@@ -11,7 +11,10 @@ test('dashboard and public status endpoint respond', async t => {
   const { port } = server.address();
   const page = await fetch(`http://127.0.0.1:${port}/`);
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Your bump network/);
+  const html = await page.text();
+  assert.match(html, /Your bump network/);
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
+  assert.doesNotThrow(() => new Function(scripts.join('\n')), 'embedded dashboard script must be valid JavaScript');
   const status = await fetch(`http://127.0.0.1:${port}/api/status`);
   const body = await status.json();
   assert.equal(body.ok, true);
