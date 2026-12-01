@@ -14,6 +14,7 @@ app.use((_req, res, next) => {
   next();
 });
 let restartFn = null;
+let resolveBotFn = null;
 let server = null;
 
 function safeEqual(a, b) {
@@ -96,9 +97,18 @@ app.put('/api/settings', auth, (req, res) => {
   } catch (error) { apiError(res, error); }
 });
 app.get('/api/bots', auth, (_req, res) => res.json({ ok: true, bots: getAllServices() }));
-app.post('/api/bots', auth, (req, res) => {
+app.post('/api/bots', auth, async (req, res) => {
   try {
-    const data = validateService(req.body);
+    const botId = text(req.body.botId, 20);
+    if (!snowflake(botId)) throw new Error('Bot ID must be a 17–20 digit Discord snowflake.');
+    let resolved = null;
+    if (!text(req.body.name, 60) && resolveBotFn) resolved = await resolveBotFn(botId);
+    const data = validateService({
+      ...req.body,
+      botId,
+      name: text(req.body.name, 60) || resolved?.name || `Bot ${botId}`,
+      command: text(req.body.command, 50) || 'bump',
+    });
     if (getAllServices().some(s => s.botId === data.botId)) throw new Error('That bot ID already exists.');
     const cfg = settings.load();
     const id = `custom_${Date.now().toString(36)}_${data.botId}`;
@@ -155,7 +165,7 @@ dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);bo
 <section class="hero"><h1>Your bump network, at a glance.</h1><p>Reliable scheduling with lightweight, persistent state.</p></section><section class="stats" id="stats"></section>
 <div class="toolbar"><h2>Services</h2><div class="actions"><button onclick="refresh()">Refresh</button><button onclick="openLogin()">Settings</button><button class="primary" onclick="openBot()">Add bot</button></div></div><section class="grid" id="grid"><div class="empty">Loading services…</div></section></main>
 <dialog id="login"><form class="panel" onsubmit="login(event)"><h2>Admin access</h2><label>Password</label><input id="pass" type="password" autocomplete="current-password" required><div class="error" id="loginerr"></div><div class="modalactions"><button type="button" onclick="login.close()">Cancel</button><button class="primary">Continue</button></div></form></dialog>
-<dialog id="bot"><form class="panel" onsubmit="saveBot(event)"><h2 id="btitle">Add bot</h2><input id="bid" type="hidden"><label>Name</label><input id="bname" required maxlength="60"><div class="formrow"><div><label>Bot ID</label><input id="bbotid" inputmode="numeric" required></div><div><label>Slash command</label><input id="bcmd" value="bump" required></div></div><label>Success phrases (comma separated)</label><input id="bsuccess" value="bumped, bump done, successfully bumped"><label>Cooldown phrases (comma separated)</label><input id="bcooldown" value="please wait, try again in, cooldown"><div class="error" id="boterr"></div><div class="modalactions"><button type="button" onclick="bot.close()">Cancel</button><button class="primary">Save bot</button></div></form></dialog>
+<dialog id="bot"><form class="panel" onsubmit="saveBot(event)"><h2 id="btitle">Add bot</h2><input id="bid" type="hidden"><label>Name <span class="meta">(optional — detected from Discord)</span></label><input id="bname" maxlength="60" placeholder="Auto-detect from bot ID"><div class="formrow"><div><label>Bot ID</label><input id="bbotid" inputmode="numeric" required></div><div><label>Slash command</label><input id="bcmd" value="bump" required></div></div><label>Success phrases (comma separated)</label><input id="bsuccess" value="bumped, bump done, successfully bumped"><label>Cooldown phrases (comma separated)</label><input id="bcooldown" value="please wait, try again in, cooldown"><div class="error" id="boterr"></div><div class="modalactions"><button type="button" onclick="bot.close()">Cancel</button><button class="primary">Save bot</button></div></form></dialog>
 <dialog id="settings"><form class="panel" onsubmit="saveSettings(event)"><h2>Settings</h2><label>Discord token <span class="meta">(leave blank to keep)</span></label><input id="token" type="password" autocomplete="new-password"><label>Bump channel ID</label><input id="channel" inputmode="numeric"><div class="formrow"><div><label>Delay between bots (seconds)</label><input id="delay" type="number" min="3" max="300"></div><div><label>Round cooldown (minutes)</label><input id="cooldown" type="number" min="1" max="1440"></div></div><label>Grace period (seconds)</label><input id="grace" type="number" min="0" max="300"><label>New admin password <span class="meta">(optional, 8+ chars)</span></label><input id="newpass" type="password" autocomplete="new-password"><div class="error" id="settingerr"></div><div class="modalactions"><button type="button" class="danger" onclick="restart()">Restart worker</button><button type="button" onclick="settings.close()">Cancel</button><button class="primary">Save</button></div></form></dialog>
 <script>
 let key=sessionStorage.getItem('ab-key')||'',data={services:[]};const qs=id=>document.getElementById(id);const api=async(url,opt={})=>{opt.headers={'Content-Type':'application/json','x-admin-password':key,...opt.headers};opt.signal||=AbortSignal.timeout(8000);const r=await fetch(url,opt);const d=await r.json();if(!r.ok)throw Error(d.error||'Request failed');return d};
@@ -171,8 +181,9 @@ async function removeCurrent(){const id=qs('bid').value;if(id&&confirm('Remove t
 </script></body></html>`;
 }
 
-function start(callback) {
+function start(callback, botResolver) {
   restartFn = callback;
+  resolveBotFn = botResolver;
   if (server) return server;
   const port = Number.parseInt(process.env.PORT || '3000', 10);
   server = app.listen(port, '0.0.0.0', () => console.log(`[Dashboard] http://0.0.0.0:${port}`));

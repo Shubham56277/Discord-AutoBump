@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const FILE = path.join(__dirname, '..', 'data', 'settings.json');
+const BOTS_BACKUP_FILE = path.join(__dirname, '..', 'data', 'bots.json');
 const ENV_FILE = path.join(__dirname, '..', '.env');
 const SECRET_KEYS = new Set(['USER_TOKEN', 'ADMIN_PASSWORD']);
 const DEFAULTS = Object.freeze({ BUMP_CHANNEL_ID: '', BETWEEN_BUMPS_DELAY_S: 8, ROUND_COOLDOWN_MIN: 120, COOLDOWN_GRACE_S: 15, DEBUG: false, EXTRA_SERVICES: [], SERVICE_OVERRIDES: {}, DISABLED_SERVICE_IDS: [], BUMP_STATE: {} });
@@ -34,6 +35,13 @@ function normalize(input = {}) {
 }
 function withSecrets(data) { return { ...data, USER_TOKEN: process.env.USER_TOKEN || '', ADMIN_PASSWORD: process.env.ADMIN_PASSWORD || '' }; }
 function persist() { ensureDir(); atomicWrite(FILE, `${JSON.stringify(cache, null, 2)}\n`); }
+function persistBotsBackup() {
+  atomicWrite(BOTS_BACKUP_FILE, `${JSON.stringify({
+    EXTRA_SERVICES: cache.EXTRA_SERVICES,
+    SERVICE_OVERRIDES: cache.SERVICE_OVERRIDES,
+    DISABLED_SERVICE_IDS: cache.DISABLED_SERVICE_IDS,
+  }, null, 2)}\n`);
+}
 function load() {
   if (cache) return withSecrets(cache);
   ensureDir();
@@ -46,6 +54,16 @@ function load() {
       console.error(`[Settings] Invalid JSON moved to ${path.basename(backup)}: ${error.message}`);
     }
   }
+  if (fs.existsSync(BOTS_BACKUP_FILE)) {
+    try {
+      const backup = JSON.parse(fs.readFileSync(BOTS_BACKUP_FILE, 'utf8'));
+      for (const key of ['EXTRA_SERVICES', 'SERVICE_OVERRIDES', 'DISABLED_SERVICE_IDS']) {
+        const primaryEmpty = Array.isArray(parsed[key]) ? parsed[key].length === 0 : parsed[key] && Object.keys(parsed[key]).length === 0;
+        const backupHasData = Array.isArray(backup[key]) ? backup[key].length > 0 : backup[key] && Object.keys(backup[key]).length > 0;
+        if (parsed[key] == null || (primaryEmpty && backupHasData)) parsed[key] = backup[key];
+      }
+    } catch (error) { console.error(`[Settings] Invalid bots.json backup: ${error.message}`); }
+  }
   let migrated = false;
   for (const key of SECRET_KEYS) {
     if (!process.env[key] && parsed[key]) process.env[key] = String(parsed[key]);
@@ -53,6 +71,7 @@ function load() {
   }
   cache = normalize(parsed);
   if (!fs.existsSync(FILE) || migrated) persist();
+  if (!fs.existsSync(BOTS_BACKUP_FILE) && (cache.EXTRA_SERVICES.length || Object.keys(cache.SERVICE_OVERRIDES).length || cache.DISABLED_SERVICE_IDS.length)) persistBotsBackup();
   return withSecrets(cache);
 }
 function save(data = {}) {
@@ -61,6 +80,7 @@ function save(data = {}) {
   for (const key of SECRET_KEYS) delete safe[key];
   cache = normalize({ ...cache, ...safe });
   persist();
+  if (['EXTRA_SERVICES', 'SERVICE_OVERRIDES', 'DISABLED_SERVICE_IDS'].some(key => Object.hasOwn(safe, key))) persistBotsBackup();
   return withSecrets(cache);
 }
 function saveSecrets(values = {}) {

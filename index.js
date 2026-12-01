@@ -158,5 +158,10 @@ process.once('SIGTERM', shutdown);
 process.on('unhandledRejection', error => console.error('[Process] Unhandled rejection:', error));
 process.on('uncaughtException', error => console.error('[Process] Uncaught exception:', error));
 
-dashboard.start(startBot);
+dashboard.start(startBot, async botId => {
+  if (!runtime?.client?.user) throw new Error('Discord is not connected yet; wait a moment and try again.');
+  const user = await runtime.client.users.fetch(botId, { force: true });
+  if (!user?.bot) throw new Error('That Discord ID belongs to a user, not a bot.');
+  return { name: user.globalName || user.username || `Bot ${botId}` };
+});
 startBot();
