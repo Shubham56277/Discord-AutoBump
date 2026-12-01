@@ -98,15 +98,21 @@ const DATA_FILE = require('path').join(__dirname, 'data', 'bump_state.json');
  * via the admin dashboard.  Called at runtime so extras are always current.
  */
 function getAllServices() {
-  let extras = [];
+  let extras = [], overrides = {}, disabled = [];
   try {
     const s = require('./src/settings').load();
     extras = Array.isArray(s.EXTRA_SERVICES) ? s.EXTRA_SERVICES : [];
+    overrides = s.SERVICE_OVERRIDES || {};
+    disabled = Array.isArray(s.DISABLED_SERVICE_IDS) ? s.DISABLED_SERVICE_IDS : [];
   } catch (_) {}
-  // Deduplicate: extra cannot override a static entry by botId
-  const staticIds = new Set(STATIC_SERVICES.map(s => s.botId));
-  const filtered  = extras.filter(e => !staticIds.has(e.botId));
-  return [...STATIC_SERVICES, ...filtered];
+  const disabledSet = new Set(disabled);
+  const seenIds = new Set();
+  const seenBotIds = new Set();
+  return [...STATIC_SERVICES, ...extras]
+    .filter(svc => !seenIds.has(svc.id) && seenIds.add(svc.id))
+    .filter(svc => !disabledSet.has(svc.id))
+    .map(svc => ({ ...svc, ...(overrides[svc.id] || {}), isExtra: !!svc.isExtra }))
+    .filter(svc => svc.botId && !seenBotIds.has(svc.botId) && seenBotIds.add(svc.botId));
 }
 
 // SERVICES kept for files that import it directly (storage, bumpManager, responseDetector)

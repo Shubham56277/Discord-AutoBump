@@ -1,6 +1,6 @@
 # Discord AutoBump
 
-Multi-bot Discord auto-bump manager with a live web dashboard.
+Lightweight multi-bot Discord bump scheduler with a modern, responsive dashboard.
 
 Automatically bumps 10 bump-listing services sequentially, records timestamps so it never double-bumps on restart, and exposes a web UI for monitoring and configuration.
 

@@ -39,8 +39,8 @@ function detect(message) {
   const service = getBotMap().get(message.author?.id);
   if (!service) return null;
   const text = extractText(message);
-  if (matches(text, service.successPatterns))  return { service, result: 'success',  remainingMs: null };
   if (matches(text, service.cooldownPatterns)) return { service, result: 'cooldown', remainingMs: parseCooldownMs(text) };
+  if (matches(text, service.successPatterns))  return { service, result: 'success',  remainingMs: null };
   return { service, result: 'unknown', remainingMs: null };
 }
 
