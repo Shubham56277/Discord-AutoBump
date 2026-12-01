@@ -25,7 +25,8 @@ function delay(ms, signal) {
 }
 
 function waitForReply(client, channelId, botId, timeoutMs, signal) {
-  return new Promise(resolve => {
+  let cancel = () => {};
+  const promise = new Promise(resolve => {
     let timer;
     const finish = value => {
       clearTimeout(timer);
@@ -42,12 +43,25 @@ function waitForReply(client, channelId, botId, timeoutMs, signal) {
     const onCreate = message => inspect(message);
     const onUpdate = (_, message) => inspect(message);
     const onAbort = () => finish(null);
+    cancel = () => finish(null);
     client.on('messageCreate', onCreate);
     client.on('messageUpdate', onUpdate);
     signal?.addEventListener('abort', onAbort, { once: true });
     timer = setTimeout(() => finish(null), timeoutMs);
     timer.unref?.();
   });
+  return { promise, cancel };
+}
+
+async function diagnoseCommand(channel, service) {
+  const index = await channel.searchInteraction();
+  const application = index.applications?.find(app => app.id === service.botId || app.bot?.id === service.botId);
+  if (!application) throw new Error('Bot application is unavailable in this server or channel.');
+  const root = service.command.trim().split(/\s+/)[0];
+  const commands = (index.application_commands || []).filter(command => command.application_id === application.id);
+  if (commands.some(command => command.name === root || command.name_default === root)) return null;
+  const available = [...new Set(commands.map(command => command.name_default || command.name))].slice(0, 8);
+  return new Error(`Command /${root} is unavailable${available.length ? `; available: ${available.map(name => `/${name}`).join(', ')}` : '; this bot exposes no slash commands here'}.`);
 }
 
 async function bumpOne(ctx, channel, service) {
@@ -55,12 +69,18 @@ async function bumpOne(ctx, channel, service) {
   try {
     await channel.sendSlash(service.botId, service.command);
   } catch (error) {
-    console.error(`[Worker] ${service.name}: command failed: ${error.message}`);
+    reply.cancel();
+    let failure = error;
+    try { failure = (await diagnoseCommand(channel, service)) || error; } catch (_) {}
+    console.error(`[Worker] ${service.name}: command failed: ${failure.message}`);
+    bumpManager.recordFailure(service.id, failure);
     return false;
   }
-  const result = await reply;
+  const result = await reply.promise;
   if (!result) {
-    console.warn(`[Worker] ${service.name}: no recognized response; leaving service ready for retry`);
+    const error = new Error('No recognized response received within 15 seconds.');
+    console.warn(`[Worker] ${service.name}: ${error.message}`);
+    bumpManager.recordFailure(service.id, error);
     return false;
   }
   if (result.result === 'success') bumpManager.recordSuccess(service.id);

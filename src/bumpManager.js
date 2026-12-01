@@ -36,6 +36,8 @@ function recordSuccess(serviceId) {
     nextBumpAt,
     totalBumps: (state.totalBumps || 0) + 1,
     lastResult: 'success',
+    lastError: null,
+    consecutiveFailures: 0,
   });
   console.log(`[BumpManager] [${svc.name}] ✅ success  next=${nextBumpAt}`);
 }
@@ -46,8 +48,22 @@ function recordCooldown(serviceId, remainingMs) {
   const wait       = typeof remainingMs === 'number' && remainingMs > 0
     ? remainingMs : getRoundCooldownMs();
   const nextBumpAt = toISO(now() + wait + getGraceMs());
-  storage.patch(serviceId, { nextBumpAt, lastResult: 'cooldown' });
+  storage.patch(serviceId, { nextBumpAt, lastResult: 'cooldown', lastError: null, consecutiveFailures: 0 });
   console.log(`[BumpManager] [${svc.name}] ⏳ cooldown  next=${nextBumpAt}`);
+}
+
+function recordFailure(serviceId, error) {
+  const state = storage.loadService(serviceId);
+  const failures = Math.min((state.consecutiveFailures || 0) + 1, 6);
+  const wait = Math.min(15 * 60_000 * (2 ** (failures - 1)), 6 * 60 * 60_000);
+  const nextBumpAt = toISO(now() + wait);
+  storage.patch(serviceId, {
+    nextBumpAt,
+    lastResult: 'error',
+    lastError: String(error?.message || error || 'Command failed').slice(0, 240),
+    consecutiveFailures: failures,
+  });
+  console.error(`[BumpManager] [${serviceId}] failure ${failures}; retry=${nextBumpAt}`);
 }
 
 function recordSkipped(serviceId) {
@@ -84,4 +100,4 @@ function getStatusAll() {
   });
 }
 
-module.exports = { recordSuccess, recordCooldown, recordSkipped, isReady, msUntilReady, getStatusAll };
+module.exports = { recordSuccess, recordCooldown, recordFailure, recordSkipped, isReady, msUntilReady, getStatusAll };

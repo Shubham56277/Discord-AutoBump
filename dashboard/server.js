@@ -67,7 +67,8 @@ app.get('/api/status', (_req, res) => {
       id: r.service.id, name: r.service.name, botId: r.service.botId, command: r.service.command,
       successPatterns: r.service.successPatterns, cooldownPatterns: r.service.cooldownPatterns,
       ready: r.ready, msRemaining: r.msRemaining, totalBumps: r.state.totalBumps || 0,
-      lastBumpAt: r.state.lastBumpAt, lastResult: r.state.lastResult, isExtra: !!r.service.isExtra,
+      lastBumpAt: r.state.lastBumpAt, lastResult: r.state.lastResult, lastError: r.state.lastError,
+      consecutiveFailures: r.state.consecutiveFailures || 0, isExtra: !!r.service.isExtra,
     }));
     res.json({ ok: true, updatedAt: new Date().toISOString(), services });
   } catch (error) { apiError(res, error, 500); }
@@ -115,6 +116,7 @@ app.put('/api/bots/:id', auth, (req, res) => {
     if (getAllServices().some(s => s.id !== id && s.botId === data.botId)) throw new Error('That bot ID already exists.');
     const cfg = settings.load();
     settings.save({ SERVICE_OVERRIDES: { ...cfg.SERVICE_OVERRIDES, [id]: data } });
+    require('../src/storage').patch(id, { nextBumpAt: null, lastResult: null, lastError: null, consecutiveFailures: 0 });
     res.json({ ok: true, bot: { ...current, ...data } });
   } catch (error) { apiError(res, error); }
 });
@@ -158,7 +160,7 @@ dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);bo
 <script>
 let key=sessionStorage.getItem('ab-key')||'',data={services:[]};const qs=id=>document.getElementById(id);const api=async(url,opt={})=>{opt.headers={'Content-Type':'application/json','x-admin-password':key,...opt.headers};opt.signal||=AbortSignal.timeout(8000);const r=await fetch(url,opt);const d=await r.json();if(!r.ok)throw Error(d.error||'Request failed');return d};
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const duration=ms=>{let n=Math.max(0,Math.ceil(ms/1000)),hh=Math.floor(n/3600),mm=Math.floor(n%3600/60),ss=n%60;return hh?hh+'h '+mm+'m':mm?mm+'m '+ss+'s':ss+'s'};
-function render(){const a=data.services,r=a.filter(x=>x.ready).length,total=a.reduce((n,x)=>n+x.totalBumps,0);qs('stats').innerHTML=[['Ready',r],['Cooling down',a.length-r],['Services',a.length],['Total bumps',total]].map(x=>'<div class="stat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('');qs('grid').innerHTML=a.length?a.map(x=>'<article class="card"><div class="cardtop"><div><div class="name">'+h(x.name)+'</div><div class="meta">/'+h(x.command)+'</div></div><span class="pill '+(x.ready?'':'wait')+'">'+(x.ready?'Ready':'Waiting')+'</span></div><div class="timer">'+(x.ready?'Ready to bump':duration(x.msRemaining))+'</div><div class="foot"><div><div class="meta id">'+h(x.botId)+'</div><div class="meta">'+x.totalBumps+' bumps · '+h(x.lastResult||'No activity')+'</div></div><button class="tiny" data-edit="'+h(x.id)+'">Edit</button></div></article>').join(''):'<div class="empty">No active services.</div>'}
+function render(){const a=data.services,r=a.filter(x=>x.ready).length,total=a.reduce((n,x)=>n+x.totalBumps,0);qs('stats').innerHTML=[['Ready',r],['Cooling down',a.length-r],['Services',a.length],['Total bumps',total]].map(x=>'<div class="stat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>').join('');qs('grid').innerHTML=a.length?a.map(x=>'<article class="card"><div class="cardtop"><div><div class="name">'+h(x.name)+'</div><div class="meta">/'+h(x.command)+'</div></div><span class="pill '+(x.ready?'':'wait')+'">'+(x.lastResult==='error'?'Error':x.ready?'Ready':'Waiting')+'</span></div><div class="timer">'+(x.ready?'Ready to bump':duration(x.msRemaining))+'</div>'+(x.lastError?'<div class="error">'+h(x.lastError)+'</div>':'')+'<div class="foot"><div><div class="meta id">'+h(x.botId)+'</div><div class="meta">'+x.totalBumps+' bumps · '+h(x.lastResult||'No activity')+'</div></div><button class="tiny" data-edit="'+h(x.id)+'">Edit</button></div></article>').join(''):'<div class="empty">No active services.</div>'}
 async function refresh(){try{data=await api('/api/status');render();qs('live').textContent='● Online';qs('live').style.color='#8de1c7'}catch(e){qs('live').textContent='● Offline';qs('live').style.color='#ff9b99';qs('grid').innerHTML='<div class="empty">Unable to load services. <button onclick="refresh()">Retry</button></div>'}}setInterval(()=>{for(const s of data.services)s.msRemaining=Math.max(0,s.msRemaining-1000),s.ready=s.msRemaining===0;render()},1000);setInterval(refresh,30000);
 function openLogin(){key?loadSettings():qs('login').showModal()}async function login(e){e.preventDefault();key=qs('pass').value;try{await api('/api/login',{method:'POST',body:'{}'});sessionStorage.setItem('ab-key',key);qs('login').close();loadSettings()}catch(e){key='';qs('loginerr').textContent=e.message}}
 async function loadSettings(){try{const d=await api('/api/settings');for(const [id,k] of [['channel','BUMP_CHANNEL_ID'],['delay','BETWEEN_BUMPS_DELAY_S'],['cooldown','ROUND_COOLDOWN_MIN'],['grace','COOLDOWN_GRACE_S']])qs(id).value=d.settings[k];qs('settings').showModal()}catch(e){key='';sessionStorage.removeItem('ab-key');openLogin()}}

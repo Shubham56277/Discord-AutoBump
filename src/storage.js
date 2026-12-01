@@ -21,7 +21,7 @@
 
 const settings = require('./settings');
 
-const DEFAULTS = { lastBumpAt: null, nextBumpAt: null, totalBumps: 0, lastResult: null };
+const DEFAULTS = { lastBumpAt: null, nextBumpAt: null, totalBumps: 0, lastResult: null, lastError: null, consecutiveFailures: 0 };
 
 function readAll() {
   const s = settings.load();
